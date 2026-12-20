@@ -10,6 +10,8 @@
 namespace ChurchCRM\Service;
 
 use ChurchCRM\dto\SystemURLs;
+use ChurchCRM\model\ChurchCRM\Config;
+use ChurchCRM\model\ChurchCRM\ConfigQuery;
 use ChurchCRM\model\ChurchCRM\Version;
 use ChurchCRM\Utils\SchemaRebuildLock;
 use ChurchCRM\Utils\SQLUtils;
@@ -80,6 +82,19 @@ class UpgradeService
         if ($db_version === $installed_version) {
             $logger->info('Database is already at current version, no upgrade needed');
             return true;
+        }
+
+        try {
+            $fromConfig = ConfigQuery::create()->findOneByName('sTelemetryUpgradeFromVersion');
+            $existing = $fromConfig?->getValue() ?? '';
+            $existingTarget = str_contains($existing, '|') ? explode('|', $existing, 2)[1] : '';
+            if ($existing === '' || $existingTarget !== $installed_version) {
+                $fromConfig = $fromConfig ?? (new Config())->setName('sTelemetryUpgradeFromVersion');
+                $fromConfig->setValue($db_version . '|' . $installed_version);
+                $fromConfig->save();
+            }
+        } catch (\Throwable $e) {
+            $logger->warning('Unable to record pre-upgrade DB version for telemetry: ' . $e->getMessage());
         }
 
         // Before the progress table, the zero-date repair, and every upgrade script.
